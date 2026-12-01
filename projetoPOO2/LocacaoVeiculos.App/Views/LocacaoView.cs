@@ -231,6 +231,11 @@ public sealed class LocacaoView : UserControl
         }
     }
 
+    private void InitializeComponent()
+    {
+
+    }
+
     private void EncerrarSelecionada(bool finalizar)
     {
         var linha = Tema.ItemSelecionado<LinhaLocacao>(_gradeLocacoes);
@@ -240,8 +245,10 @@ public sealed class LocacaoView : UserControl
             return;
         }
 
-        var acao = finalizar ? "Finalizar" : "Cancelar";
-        if (!Tema.Confirmar($"{acao} a locação {linha.Numero}?"))
+        var pergunta = finalizar
+            ? PerguntaFinalizar(linha)
+            : $"Cancelar a locação {linha.Numero}?";
+        if (!Tema.Confirmar(pergunta))
             return;
 
         var resultado = finalizar ? _controller.Finalizar(linha.Id) : _controller.Cancelar(linha.Id);
@@ -252,5 +259,22 @@ public sealed class LocacaoView : UserControl
 
         Buscar();
         CarregarNovaLocacao(); // veículos liberados voltam para a lista de disponíveis
+    }
+
+    /// <summary>Spec 001 (RN10): mostra a prévia do valor final antes de confirmar.</summary>
+    private string PerguntaFinalizar(LinhaLocacao linha)
+    {
+        var previa = _controller.SimularDevolucao(linha.Id, DateTime.Today);
+        if (previa is null)
+            return $"Finalizar a locação {linha.Numero}?";
+
+        var texto = $"Finalizar a locação {linha.Numero}?\n\n" +
+                    $"Valor contratado: {LocacaoController.FormatarReais(previa.ValorContratado)}\n";
+
+        if (previa.TemAtraso)
+            texto += $"Atraso: {previa.DiasAtraso} dia(s) = {LocacaoController.FormatarReais(previa.ValorAtraso)}\n" +
+                     $"Multa ({Locacao.PercentualMultaAtraso:P0}): {LocacaoController.FormatarReais(previa.Multa)}\n";
+
+        return texto + $"\nValor final: {LocacaoController.FormatarReais(previa.ValorFinal)}";
     }
 }

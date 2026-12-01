@@ -6,12 +6,14 @@ namespace LocacaoVeiculos.Data;
 /// <summary>Ponto único de criação do contexto e aplicação das migrations.</summary>
 public static class BancoDeDados
 {
-    public const string StringConexao = "Data Source=locacao.db";
+    // SQL Server LocalDB (vem com o Visual Studio). Aparece no "Pesquisador de Objetos do SQL Server".
+    public const string StringConexao =
+        @"Server=(localdb)\MSSQLLocalDB;Database=LocacaoVeiculos;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=True";
 
     public static AppDbContext CriarContexto()
     {
         var opcoes = new DbContextOptionsBuilder<AppDbContext>()
-            .UseSqlite(StringConexao)
+            .UseSqlServer(StringConexao)
             .Options;
 
         return new AppDbContext(opcoes);

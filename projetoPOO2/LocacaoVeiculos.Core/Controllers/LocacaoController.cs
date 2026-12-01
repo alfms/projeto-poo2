@@ -1,3 +1,4 @@
+using System.Globalization;
 using LocacaoVeiculos.Core.Models;
 using LocacaoVeiculos.Core.Repositories;
 
@@ -83,10 +84,60 @@ public class LocacaoController
 
     public IReadOnlyList<LocacaoResumo> Consultar(FiltroLocacao filtro) => _locacoes.Consultar(filtro);
 
-    public ResultadoOperacao Finalizar(int locacaoId) =>
-        _locacoes.Finalizar(locacaoId, DateTime.Today)
-            ? ResultadoOperacao.Ok($"Locação #{locacaoId} finalizada. Veículos liberados.")
-            : ResultadoOperacao.Falha("Só é possível finalizar locações ativas.");
+    // ---------- Spec 001 · Devolução com cobrança de atraso ----------
+
+    private const string MensagemSoAtivas = "Só é possível finalizar locações ativas.";
+    private static readonly CultureInfo Real = CultureInfo.GetCultureInfo("pt-BR");
+
+    /// <summary>RN10: prévia do valor final, sem gravar nada. Nulo se a locação não estiver ativa.</summary>
+    public Devolucao? SimularDevolucao(int locacaoId, DateTime dataDevolucao) =>
+        BuscarAtiva(locacaoId)?.CalcularDevolucao(dataDevolucao);
+
+    /// <summary>A tela devolve sempre com a data de hoje.</summary>
+    public ResultadoOperacao Finalizar(int locacaoId) => Finalizar(locacaoId, DateTime.Today);
+
+    public ResultadoOperacao Finalizar(int locacaoId, DateTime dataDevolucao)
+    {
+        var locacao = BuscarAtiva(locacaoId);
+        if (locacao is null)
+            return ResultadoOperacao.Falha(MensagemSoAtivas);
+
+        var erroData = ValidarDataDevolucao(locacao, dataDevolucao);
+        if (erroData is not null)
+            return ResultadoOperacao.Falha(erroData);
+
+        var devolucao = locacao.CalcularDevolucao(dataDevolucao);
+        if (!_locacoes.Finalizar(locacaoId, dataDevolucao.Date, devolucao.ValorFinal))
+            return ResultadoOperacao.Falha(MensagemSoAtivas);
+
+        return ResultadoOperacao.Ok(MensagemFinalizada(locacaoId, devolucao));
+    }
+
+    private Locacao? BuscarAtiva(int locacaoId)
+    {
+        var locacao = _locacoes.ObterPorId(locacaoId);
+        return locacao?.Status == StatusLocacao.Ativa ? locacao : null;
+    }
+
+    /// <summary>RN07: nem antes da retirada, nem no futuro.</summary>
+    private static string? ValidarDataDevolucao(Locacao locacao, DateTime dataDevolucao)
+    {
+        if (dataDevolucao.Date < locacao.DataRetirada.Date)
+            return "A data de devolução não pode ser anterior à retirada.";
+
+        if (dataDevolucao.Date > DateTime.Today)
+            return "A data de devolução não pode ser futura.";
+
+        return null;
+    }
+
+    private static string MensagemFinalizada(int locacaoId, Devolucao devolucao)
+    {
+        var atraso = devolucao.TemAtraso ? $" {devolucao.DiasAtraso} dia(s) de atraso." : string.Empty;
+        return $"Locação #{locacaoId} finalizada.{atraso} Valor final: {FormatarReais(devolucao.ValorFinal)}.";
+    }
+
+    public static string FormatarReais(decimal valor) => $"R$ {valor.ToString("N2", Real)}";
 
     public ResultadoOperacao Cancelar(int locacaoId) =>
         _locacoes.Cancelar(locacaoId)

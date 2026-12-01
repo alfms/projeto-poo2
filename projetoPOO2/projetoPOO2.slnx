@@ -1,5 +1,17 @@
 ﻿<Solution>
+  <Folder Name="/specs/">
+    <File Path="specs/constitution.md" />
+    <File Path=".github/copilot-instructions.md" />
+    <File Path="docs/roteiro-seminario.md" />
+  </Folder>
+  <Folder Name="/specs/001-devolucao-com-atraso/">
+    <File Path="specs/001-devolucao-com-atraso/spec.md" />
+    <File Path="specs/001-devolucao-com-atraso/plan.md" />
+    <File Path="specs/001-devolucao-com-atraso/tasks.md" />
+    <File Path="specs/001-devolucao-com-atraso/prompts.md" />
+  </Folder>
   <Project Path="LocacaoVeiculos.App/LocacaoVeiculos.App.csproj" />
   <Project Path="LocacaoVeiculos.Core/LocacaoVeiculos.Core.csproj" />
   <Project Path="LocacaoVeiculos.Data/LocacaoVeiculos.Data.csproj" />
+  <Project Path="LocacaoVeiculos.Tests/LocacaoVeiculos.Tests.csproj" />
 </Solution>

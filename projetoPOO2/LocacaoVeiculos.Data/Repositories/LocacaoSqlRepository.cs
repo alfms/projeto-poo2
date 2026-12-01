@@ -17,7 +17,7 @@ public class LocacaoSqlRepository : ILocacaoRepository
     private const string SqlInserirLocacao = @"
         INSERT INTO Locacoes (ClienteId, FuncionarioId, DataRetirada, DataPrevistaDevolucao, DataDevolucao, ValorTotal, Status)
         VALUES (@clienteId, @funcionarioId, @retirada, @prevista, NULL, @valorTotal, @status);
-        SELECT last_insert_rowid();";
+        SELECT CAST(SCOPE_IDENTITY() AS int);";
 
     private const string SqlInserirItem = @"
         INSERT INTO LocacaoVeiculos (LocacaoId, VeiculoId, ValorDiaria)
@@ -27,9 +27,21 @@ public class LocacaoSqlRepository : ILocacaoRepository
         UPDATE Veiculos SET Status = @alugado
         WHERE Id = @veiculoId AND Status = @disponivel;";
 
+    // Spec 001 (RN09): na finalização grava o valor final; no cancelamento @valorFinal é NULL e o valor fica igual.
     private const string SqlEncerrarLocacao = @"
-        UPDATE Locacoes SET Status = @novoStatus, DataDevolucao = @dataDevolucao
+        UPDATE Locacoes SET Status = @novoStatus, DataDevolucao = @dataDevolucao,
+                            ValorTotal = COALESCE(@valorFinal, ValorTotal)
         WHERE Id = @locacaoId AND Status = @ativa;";
+
+    private const string SqlObterLocacao = @"
+        SELECT Id, ClienteId, FuncionarioId, DataRetirada, DataPrevistaDevolucao, DataDevolucao, ValorTotal, Status
+        FROM Locacoes
+        WHERE Id = @locacaoId;";
+
+    private const string SqlObterItens = @"
+        SELECT Id, VeiculoId, ValorDiaria
+        FROM LocacaoVeiculos
+        WHERE LocacaoId = @locacaoId;";
 
     private const string SqlLiberarVeiculos = @"
         UPDATE Veiculos SET Status = @disponivel
@@ -117,13 +129,13 @@ public class LocacaoSqlRepository : ILocacaoRepository
 
     // ---------- UPDATE ----------
 
-    public bool Finalizar(int locacaoId, DateTime dataDevolucao) =>
-        Encerrar(locacaoId, StatusLocacao.Finalizada, dataDevolucao.Date);
+    public bool Finalizar(int locacaoId, DateTime dataDevolucao, decimal valorFinal) =>
+        Encerrar(locacaoId, StatusLocacao.Finalizada, dataDevolucao.Date, valorFinal);
 
     public bool Cancelar(int locacaoId) =>
-        Encerrar(locacaoId, StatusLocacao.Cancelada, dataDevolucao: null);
+        Encerrar(locacaoId, StatusLocacao.Cancelada, dataDevolucao: null, valorFinal: null);
 
-    private bool Encerrar(int locacaoId, StatusLocacao novoStatus, DateTime? dataDevolucao)
+    private bool Encerrar(int locacaoId, StatusLocacao novoStatus, DateTime? dataDevolucao, decimal? valorFinal)
     {
         var conexao = AbrirConexao();
         using var transacao = conexao.BeginTransaction();
@@ -133,6 +145,7 @@ public class LocacaoSqlRepository : ILocacaoRepository
             using var encerrar = CriarComando(conexao, transacao, SqlEncerrarLocacao,
                 ("@novoStatus", (int)novoStatus),
                 ("@dataDevolucao", dataDevolucao),
+                ("@valorFinal", valorFinal),
                 ("@locacaoId", locacaoId),
                 ("@ativa", (int)StatusLocacao.Ativa));
 
@@ -159,11 +172,54 @@ public class LocacaoSqlRepository : ILocacaoRepository
 
     // ---------- SELECT ----------
 
+    /// <summary>Spec 001: locação + itens (diárias praticadas), lidos com SQL puro.</summary>
+    public Locacao? ObterPorId(int locacaoId)
+    {
+        var conexao = AbrirConexao();
+        Locacao? locacao;
+
+        using (var comando = CriarComando(conexao, null, SqlObterLocacao, ("@locacaoId", locacaoId)))
+        using (var leitor = comando.ExecuteReader())
+        {
+            if (!leitor.Read())
+                return null;
+
+            locacao = new Locacao
+            {
+                Id = leitor.GetInt32(0),
+                ClienteId = leitor.GetInt32(1),
+                FuncionarioId = leitor.GetInt32(2),
+                DataRetirada = leitor.GetDateTime(3),
+                DataPrevistaDevolucao = leitor.GetDateTime(4),
+                DataDevolucao = leitor.IsDBNull(5) ? null : leitor.GetDateTime(5),
+                ValorTotal = leitor.GetDecimal(6),
+                Status = (StatusLocacao)leitor.GetInt32(7)
+            };
+        }
+
+        using (var comando = CriarComando(conexao, null, SqlObterItens, ("@locacaoId", locacaoId)))
+        using (var leitor = comando.ExecuteReader())
+        {
+            while (leitor.Read())
+            {
+                locacao.Itens.Add(new LocacaoVeiculo
+                {
+                    Id = leitor.GetInt32(0),
+                    LocacaoId = locacaoId,
+                    VeiculoId = leitor.GetInt32(1),
+                    ValorDiaria = leitor.GetDecimal(2)
+                });
+            }
+        }
+
+        return locacao;
+    }
+
     public IReadOnlyList<LocacaoResumo> Consultar(FiltroLocacao filtro)
     {
         const string sql = SqlSelectResumo + @"
         WHERE (@status IS NULL OR l.Status = @status)
-          AND (@cliente IS NULL OR c.Nome LIKE '%' || @cliente || '%')
+          AND (@cliente IS NULL OR c.Nome LIKE '%' + @cliente + '%')
           AND (@de IS NULL OR l.DataRetirada >= @de)
           AND (@ate IS NULL OR l.DataRetirada < @ate)" + SqlAgruparResumo;
 

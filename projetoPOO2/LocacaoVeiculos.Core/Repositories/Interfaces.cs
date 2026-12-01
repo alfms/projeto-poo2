@@ -45,7 +45,13 @@ public interface IFuncionarioRepository
 public interface ILocacaoRepository
 {
     int Registrar(Locacao locacao);
-    bool Finalizar(int locacaoId, DateTime dataDevolucao);
+
+    /// <summary>Locação com os itens (diárias praticadas). Spec 001.</summary>
+    Locacao? ObterPorId(int locacaoId);
+
+    /// <summary>Finaliza uma locação ativa gravando a data real e o valor final. Spec 001 (RN09).</summary>
+    bool Finalizar(int locacaoId, DateTime dataDevolucao, decimal valorFinal);
+
     bool Cancelar(int locacaoId);
     IReadOnlyList<LocacaoResumo> Consultar(FiltroLocacao filtro);
     IReadOnlyList<LocacaoResumo> ListarDevolucoesPrevistas(DateTime dia);

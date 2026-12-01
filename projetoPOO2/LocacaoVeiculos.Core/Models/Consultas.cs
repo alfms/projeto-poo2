@@ -30,6 +30,12 @@ public record Orcamento(int Diarias, IReadOnlyList<ItemOrcamento> Itens, decimal
     public static Orcamento Vazio => new(0, Array.Empty<ItemOrcamento>(), 0m);
 }
 
+/// <summary>Spec 001: resultado do cálculo da devolução (prévia ou definitivo).</summary>
+public record Devolucao(int DiasAtraso, decimal ValorContratado, decimal ValorAtraso, decimal Multa, decimal ValorFinal)
+{
+    public bool TemAtraso => DiasAtraso > 0;
+}
+
 public record DashboardResumo(
     int VeiculosDisponiveis,
     int VeiculosAlugados,

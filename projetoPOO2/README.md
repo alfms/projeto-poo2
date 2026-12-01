@@ -1,7 +1,7 @@
 # Sistema de Locação de Veículos (POO2 · UVV)
 
 Base do projeto em **C# / .NET 8**, com interface gráfica **WinForms**, arquitetura **MVC em camadas**,
-**EF Core Code First** sobre **SQLite** e uma funcionalidade completa em **SQL puro** (a Locação).
+**EF Core Code First** sobre **SQL Server LocalDB** e uma funcionalidade completa em **SQL puro** (a Locação).
 
 Telas (seguem os wireframes do grupo):
 
@@ -11,6 +11,33 @@ Telas (seguem os wireframes do grupo):
 4. **Locação**: aba *Nova locação* e aba *Consultar locações*
 
 Clientes **não têm tela de cadastro**: já vêm cadastrados no banco (seed em `DadosIniciais.cs`).
+
+---
+
+## Spec-Driven Development (seminário · tema 8)
+
+A funcionalidade **Devolução com cobrança de atraso** foi construída com SDD + IA generativa:
+primeiro a especificação, depois o código. Tudo aparece no Solution Explorer, na pasta **specs**.
+
+```
+specs/
+├── constitution.md                  regras inegociáveis do projeto (a IA precisa seguir)
+└── 001-devolucao-com-atraso/
+    ├── spec.md                      O QUÊ e POR QUÊ: regras RN01–RN10 e critérios CA01–CA10
+    ├── plan.md                      COMO: camadas, contratos, SQL, decisões e riscos
+    ├── tasks.md                     PASSOS: T001–T012 + rastreabilidade regra → teste → código
+    └── prompts.md                   prompts usados em cada fase
+.github/copilot-instructions.md      contexto lido automaticamente pelo Copilot do Visual Studio
+LocacaoVeiculos.Tests/Spec001_DevolucaoComAtrasoTests.cs   um teste por critério de aceite
+```
+
+Rodar só os testes da spec:
+
+```
+dotnet test LocacaoVeiculos.Tests --filter "Spec~001"
+```
+
+No Visual Studio: **Gerenciador de Testes → Agrupar por → Características** e abrir o grupo `Spec`.
 
 ---
 
@@ -41,17 +68,13 @@ a implementação em **Data** fala com o banco.
 
 ## Como rodar (Windows + Visual Studio 2022)
 
-1. Abrir `LocacaoVeiculos.sln` e definir `LocacaoVeiculos.App` como projeto de inicialização.
-2. Instalar a ferramenta do EF (uma vez só, no terminal):
-   ```
-   dotnet tool install --global dotnet-ef
-   ```
-3. Gerar a migration inicial (Code First). Na pasta da solução:
-   ```
-   dotnet ef migrations add Inicial --project LocacaoVeiculos.Data
-   ```
-   Isso cria a pasta `LocacaoVeiculos.Data/Migrations`. **Commitem essa pasta.**
-4. Rodar (F5). Na primeira execução o banco `locacao.db` é criado sozinho com os dados de teste.
+1. Abrir `projetoPOO2.slnx` e definir `LocacaoVeiculos.App` como projeto de inicialização.
+2. Rodar (F5). Na primeira execução o banco `LocacaoVeiculos` é criado sozinho no
+   `(localdb)\MSSQLLocalDB` (instalado junto com o Visual Studio) com os dados de teste.
+   Para ver as tabelas: **Exibir → Pesquisador de Objetos do SQL Server → (localdb)\MSSQLLocalDB → Bancos de Dados → LocacaoVeiculos**.
+
+A migration inicial já está commitada em `LocacaoVeiculos.Data/Migrations`. O `dotnet-ef` está como
+ferramenta local (`dotnet-tools.json`): rode `dotnet tool restore` uma vez na pasta da solução.
 
 Logins de teste (seed):
 
@@ -61,7 +84,7 @@ Logins de teste (seed):
 | `atendente` | `atend123` | Atendente |
 
 Mudou alguma classe do Model? Gere uma nova migration (`dotnet ef migrations add NomeDaMudanca --project LocacaoVeiculos.Data`)
-e apague o `locacao.db` se quiser recomeçar do zero.
+Para recomeçar do zero: `dotnet ef database drop --project LocacaoVeiculos.Data` e rode de novo.
 
 ### No Mac
 
